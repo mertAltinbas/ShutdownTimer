@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,7 +27,13 @@ from ui.theme import STYLESHEET, apply_windows_dark_titlebar, refresh_style
 from ui.widgets import TimeUnitCard
 
 APP_TITLE = "Shutdown Timer"
-ICON_PATH = Path(__file__).resolve().parents[1] / "assets" / "timer.png"
+
+def _asset_path(relative: str) -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return base / relative
+
+
+ICON_PATH = _asset_path("assets/timer.png")
 
 
 class ShutdownTimerWindow(QMainWindow):
