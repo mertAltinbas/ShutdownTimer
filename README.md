@@ -4,12 +4,12 @@ A lightweight, cross-platform desktop utility built with Python and **PySide6** 
 
 ## Download
 
-Prebuilt standalone executables are automatically built and published on the **Releases** page—no Python installation or terminal commands required.
+Prebuilt standalone executables are automatically built and published on the [Releases](https://github.com/mertAltinbas/ShutdownTimer/releases/latest) page—no Python installation or terminal commands required.
 
-1. Open the **Releases** section of this repository and download the latest file for your OS:
-   - **Windows:** `ShutdownTimer-windows-x64.exe`
-   - **Linux:** `ShutdownTimer-linux-x64`
-2. Run the executable directly (on Linux, grant execute permission first with `chmod +x ShutdownTimer-linux-x64`).
+- **Windows:** [Download ShutdownTimer-windows-x64.exe](https://github.com/mertAltinbas/ShutdownTimer/releases/latest/download/ShutdownTimer-windows-x64.exe)
+- **Linux:** [Download ShutdownTimer-linux-x64](https://github.com/mertAltinbas/ShutdownTimer/releases/latest/download/ShutdownTimer-linux-x64)
+
+Run the executable directly (on Linux, grant execute permission first with `chmod +x ShutdownTimer-linux-x64`).
 
 > **Windows SmartScreen Note:** Because the binary is not signed with a paid code-signing certificate, Windows may show a *"Windows protected your PC"* prompt on first launch. Click **More info** → **Run anyway**.
 
