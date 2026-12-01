@@ -6,17 +6,21 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCloseEvent, QIcon, QKeySequence, QShortcut, QShowEvent
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -40,21 +44,31 @@ class ShutdownTimerWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(APP_TITLE)
-        if ICON_PATH.exists():
-            self.setWindowIcon(QIcon(str(ICON_PATH)))
+        self._app_icon = self._load_app_icon()
+        self.setWindowIcon(self._app_icon)
         self.setMinimumSize(460, 410)
         self.resize(470, 420)
         self.setStyleSheet(STYLESHEET)
 
         self._dark_titlebar_applied = False
+        self._quitting = False
+        self._tray_notified = False
+        self._tray: QSystemTrayIcon | None = None
+
         self._engine = TimerEngine(self)
         self._engine.ticked.connect(self._on_ticked)
         self._engine.state_changed.connect(self._on_state_changed)
         self._engine.finished.connect(self._on_finished)
 
         self._build_ui()
+        self._setup_tray()
         self._bind_shortcuts()
         self._sync_idle_preview()
+
+    def _load_app_icon(self) -> QIcon:
+        if ICON_PATH.exists():
+            return QIcon(str(ICON_PATH))
+        return self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -77,6 +91,40 @@ class ShutdownTimerWindow(QMainWindow):
         root.addLayout(self._build_presets())
         root.addStretch(1)
         root.addLayout(self._build_controls())
+
+    def _setup_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+
+        self._tray = QSystemTrayIcon(self._app_icon, self)
+        self._tray.setToolTip(APP_TITLE)
+
+        self._tray_menu = QMenu(self)
+        self._tray_menu.aboutToShow.connect(self._sync_tray_menu)
+
+        self._act_status = QAction(APP_TITLE, self)
+        self._act_status.setEnabled(False)
+
+        self._act_toggle = QAction("Show", self)
+        self._act_toggle.triggered.connect(self._toggle_visibility)
+
+        self._act_cancel = QAction("Cancel Timer", self)
+        self._act_cancel.setEnabled(False)
+        self._act_cancel.triggered.connect(self._engine.cancel)
+
+        self._act_quit = QAction("Quit", self)
+        self._act_quit.triggered.connect(self._quit_app)
+
+        self._tray_menu.addAction(self._act_status)
+        self._tray_menu.addSeparator()
+        self._tray_menu.addAction(self._act_toggle)
+        self._tray_menu.addAction(self._act_cancel)
+        self._tray_menu.addSeparator()
+        self._tray_menu.addAction(self._act_quit)
+
+        self._tray.setContextMenu(self._tray_menu)
+        self._tray.activated.connect(self._on_tray_activated)
+        self._tray.show()
 
     def _build_action_selector(self) -> QFrame:
         seg_frame = QFrame()
@@ -192,6 +240,40 @@ class ShutdownTimerWindow(QMainWindow):
         ctrl_enter = QShortcut(QKeySequence("Ctrl+Return"), self)
         ctrl_enter.activated.connect(self._on_start_pause_clicked)
 
+    def _restore_window(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _toggle_visibility(self) -> None:
+        if self.isVisible() and not self.isMinimized():
+            self.hide()
+        else:
+            self._restore_window()
+
+    def _sync_tray_menu(self) -> None:
+        if self._tray is None:
+            return
+        self._act_toggle.setText("Hide" if self.isVisible() else "Show")
+        self._act_cancel.setEnabled(self._engine.is_active)
+
+    def _set_tray_status(self, text: str) -> None:
+        if self._tray is None:
+            return
+        self._tray.setToolTip(text)
+        self._act_status.setText(text)
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self._restore_window()
+
+    def _quit_app(self) -> None:
+        self._quitting = True
+        self.close()
+
     def _current_action(self) -> str:
         checked = self._action_group.checkedButton()
         return checked.text() if checked else ACTIONS[0]
@@ -264,11 +346,15 @@ class ShutdownTimerWindow(QMainWindow):
 
         if self._engine.state == TimerState.RUNNING:
             eta = (datetime.now() + timedelta(seconds=remaining)).strftime("%H:%M")
-            self.setWindowTitle(f"{display} · {action}")
+            status = f"{display} · {action}"
+            self.setWindowTitle(status)
             self.lbl_meta.setText(f"{action} at {eta}")
+            self._set_tray_status(status)
         elif self._engine.state == TimerState.PAUSED:
-            self.setWindowTitle(f"Paused ({display}) · {action}")
+            status = f"Paused ({display}) · {action}"
+            self.setWindowTitle(status)
             self.lbl_meta.setText(f"Paused · {action}")
+            self._set_tray_status(status)
 
     def _on_state_changed(self, state: TimerState) -> None:
         active = state != TimerState.IDLE
@@ -293,6 +379,7 @@ class ShutdownTimerWindow(QMainWindow):
             self.btn_start.setText("Start")
             self.btn_start.setProperty("state", "idle")
             self.setWindowTitle(APP_TITLE)
+            self._set_tray_status(APP_TITLE)
             self._sync_idle_preview()
 
         refresh_style(self.btn_start)
@@ -305,6 +392,7 @@ class ShutdownTimerWindow(QMainWindow):
 
         ok, error_msg = execute_action(action)
         if not ok:
+            self._restore_window()
             self.lbl_meta.setText(f"{action} failed")
             QMessageBox.critical(
                 self,
@@ -313,16 +401,36 @@ class ShutdownTimerWindow(QMainWindow):
             )
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._quitting and self._tray is not None and self._tray.isVisible():
+            event.ignore()
+            self.hide()
+            if not self._tray_notified:
+                self._tray.showMessage(
+                    APP_TITLE,
+                    "Still running in the system tray. Right-click the icon to quit.",
+                    QSystemTrayIcon.MessageIcon.Information,
+                    2500,
+                )
+                self._tray_notified = True
+            return
+
         if self._engine.is_active:
+            if not self.isVisible():
+                self._restore_window()
             reply = QMessageBox.question(
                 self,
                 "Timer Active",
-                "A timer is currently active. Closing the window will cancel it. Exit anyway?",
+                "A timer is currently active. Quitting will cancel it. Exit anyway?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
             if reply != QMessageBox.StandardButton.Yes:
+                self._quitting = False
                 event.ignore()
                 return
             self._engine.cancel()
+
+        if self._tray is not None:
+            self._tray.hide()
         event.accept()
+        QApplication.quit()

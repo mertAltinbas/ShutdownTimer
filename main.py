@@ -14,6 +14,7 @@ def main() -> None:
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    app.setQuitOnLastWindowClosed(False)
     font = app.font()
     font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
     app.setFont(font)
