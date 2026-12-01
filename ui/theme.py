@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import platform
+from contextlib import suppress
 
 from PySide6.QtWidgets import QMainWindow, QWidget
 
@@ -235,7 +236,7 @@ QPushButton#danger:disabled {
 def apply_windows_dark_titlebar(window: QMainWindow) -> None:
     if platform.system() != "Windows":
         return
-    try:
+    with suppress(AttributeError, OSError, TypeError, ValueError):
         hwnd = int(window.winId())
         enabled = ctypes.c_int(1)
         for attr in (20, 19):
@@ -244,8 +245,6 @@ def apply_windows_dark_titlebar(window: QMainWindow) -> None:
             )
             if res == 0:
                 break
-    except Exception:
-        pass
 
 
 def refresh_style(widget: QWidget) -> None:
