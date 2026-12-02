@@ -247,7 +247,7 @@ class ShutdownTimerWindow(QMainWindow):
         ctrl_enter = QShortcut(QKeySequence("Ctrl+Return"), self)
         ctrl_enter.activated.connect(self._on_start_pause_clicked)
 
-    def _restore_window(self) -> None:
+    def restore_window(self) -> None:
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -256,7 +256,7 @@ class ShutdownTimerWindow(QMainWindow):
         if self.isVisible() and not self.isMinimized():
             self.hide()
         else:
-            self._restore_window()
+            self.restore_window()
 
     def _sync_tray_menu(self) -> None:
         if self._tray is None:
@@ -275,7 +275,7 @@ class ShutdownTimerWindow(QMainWindow):
             QSystemTrayIcon.ActivationReason.Trigger,
             QSystemTrayIcon.ActivationReason.DoubleClick,
         ):
-            self._restore_window()
+            self.restore_window()
 
     def _quit_app(self) -> None:
         self._quitting = True
@@ -399,7 +399,7 @@ class ShutdownTimerWindow(QMainWindow):
 
         ok, error_msg = execute_action(action)
         if not ok:
-            self._restore_window()
+            self.restore_window()
             self.lbl_meta.setText(f"{action} failed")
             QMessageBox.critical(
                 self,
@@ -423,7 +423,7 @@ class ShutdownTimerWindow(QMainWindow):
 
         if self._engine.is_active:
             if not self.isVisible():
-                self._restore_window()
+                self.restore_window()
             reply = QMessageBox.question(
                 self,
                 "Timer Active",
